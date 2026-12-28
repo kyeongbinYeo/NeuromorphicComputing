@@ -46,6 +46,35 @@ def test_nonpositive_size_is_error(n, m):
         make_mask(0, n, m)
 
 
+@pytest.mark.parametrize("n, m", [(10, 4), (16, 4), (8, 3), (20, 6)])
+def test_default_levels_equal_original_formula(n, m):
+    # levels 인자가 없던 때의 계산. 기본값의 시드별 결과가 바뀌면 이전 실험과 비교할 수 없다.
+    for seed in range(100):
+        rng = np.random.default_rng(seed)
+        patterns = np.stack([rng.permutation(2 ** m)[:n] for _ in range(3)])
+        old = np.array([-3.0, -1.0])[(patterns[..., None] >> np.arange(m)) & 1]
+        np.testing.assert_array_equal(make_mask(seed, n, m), old)
+        np.testing.assert_array_equal(make_mask(seed, n, m, levels=(-3, -1)), old)
+
+
+def test_levels_only_replace_the_values():
+    base = make_mask(4)
+    np.testing.assert_array_equal(make_mask(4, levels=(-1, 1)), np.where(base == -3, -1.0, 1.0))
+
+
+def test_three_levels_have_no_duplicates():
+    mask = make_mask(0, 27, 3, levels=(-3, -2, -1))
+    assert set(np.unique(mask)) == {-3.0, -2.0, -1.0}
+    for axis in mask:
+        assert len(np.unique(axis, axis=0)) == 27
+
+
+@pytest.mark.parametrize("levels", [(-1,), (), (-1, -1), (-1, np.nan), -1, [[-3, -1]]])
+def test_bad_levels_are_error(levels):
+    with pytest.raises(ValueError, match="levels"):
+        make_mask(levels=levels)
+
+
 def test_global_random_state_is_untouched():
     np.random.seed(123)
     expected = np.random.random(5)

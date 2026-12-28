@@ -17,14 +17,20 @@ MASK_LEVELS = (-3.0, -1.0)
 V_MIN, V_MAX = 2.0, 4.0
 
 
-def make_mask(seed=0, n_devices=10, length=4):
+def make_mask(seed=0, n_devices=10, length=4, levels=MASK_LEVELS):
     """(3축, n_devices, length) 마스크를 만든다. 축 안의 패턴은 모두 다르다.
 
+    levels는 마스크에 쓸 서로 다른 값들이다. 기본값은 교수님 코드의 -3과 -1이다.
     축끼리는 따로 뽑으므로 다른 축에 같은 패턴이 있을 수 있다.
     """
     if n_devices < 1 or length < 1:
         raise ValueError("소자 수와 마스크 길이는 1 이상이어야 합니다.")
-    n_patterns = len(MASK_LEVELS) ** length
+    levels = np.array(levels, dtype=float)
+    if levels.ndim != 1 or not np.isfinite(levels).all() or len(np.unique(levels)) != levels.size:
+        raise ValueError("levels는 서로 다른 유한한 값의 1차원 목록이어야 합니다.")
+    if levels.size < 2:
+        raise ValueError("levels에는 값이 2개 이상 있어야 합니다.")
+    n_patterns = levels.size ** length
     if n_devices > n_patterns:
         raise ValueError(
             f"마스크 길이 {length}에서 서로 다른 패턴은 {n_patterns}개뿐이라 "
@@ -32,8 +38,8 @@ def make_mask(seed=0, n_devices=10, length=4):
             f"소자 수를 {n_patterns}개 이하로 줄이거나 마스크를 길게 하세요.")
     rng = np.random.default_rng(seed)  # 전역 난수 상태와 무관하다
     patterns = np.stack([rng.permutation(n_patterns)[:n_devices] for _ in range(N_AXES)])
-    bits = (patterns[..., None] >> np.arange(length)) & 1
-    return np.array(MASK_LEVELS)[bits]
+    digits = patterns[..., None] // levels.size ** np.arange(length) % levels.size
+    return levels[digits]
 
 
 def _check_acc(acc):
